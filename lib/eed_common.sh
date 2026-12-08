@@ -103,7 +103,6 @@ SAFETY FEATURES:
   - Auto-saves uncommitted work before edits
   - Automatic command reordering
   - Line number validation
-  - Git integration with undo support
 EOF
 }
 

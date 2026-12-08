@@ -43,6 +43,12 @@ teardown() {
     rm -rf "$TEST_DIR"
 }
 
+@test "help omits removed undo workflow" {
+    run "$SCRIPT_UNDER_TEST" --help
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"undo"* ]]
+}
+
 @test "basic insert operation with terminator" {
     cat > test1.txt << 'EOF'
 line1

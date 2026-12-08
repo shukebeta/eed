@@ -26,7 +26,6 @@ source "$REPO_ROOT/lib/eed_auto_fix_unescaped_slashes.sh"
 # Defaults:     false for all options
 #
 # Boolean Values: Recommended: true/false (strings). Compatibility: 1/0 also accepted.
-# Note: EED_FORCE_OVERRIDE is emergency-only and bypasses all safety checks
 DEBUG_MODE="$(parse_boolean "${EED_DEBUG:-false}")"
 DISABLE_AUTO_REORDER="$(parse_boolean "${EED_DISABLE_AUTO_REORDER:-false}")"
 
@@ -181,7 +180,7 @@ if [ "$DISABLE_AUTO_REORDER" = "false" ]; then
     if [ $reorder_status -ne 0 ]; then
         [ "$DEBUG_MODE" = true ] && echo "ℹ️ Using original script due to reordering failure" >&2
     else
-        # Handle successful reordering case (needs success message + force cancellation)
+        # Handle a successful reordering result.
         if [ "$ED_SCRIPT" != "$REORDERED_OUTPUT" ]; then
             [ "$DEBUG_MODE" = true ] && echo "Debug mode: using reordered script:" >&2
             [ "$DEBUG_MODE" = true ] && echo "$REORDERED_OUTPUT" | sed 's/^/  /' >&2
