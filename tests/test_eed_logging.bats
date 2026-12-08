@@ -83,3 +83,63 @@ q"
     LOG_LINE_COUNT=$(wc -l < "$TEMP_LOG_FILE")
     [ "$LOG_LINE_COUNT" -eq 2 ]
 }
+
+@test "logging: rotates oversized logs and keeps newest command" {
+    for i in $(seq 1 1001); do
+        printf 'existing-%04d\n' "$i"
+    done > "$TEMP_LOG_FILE"
+
+    run bash -c "source '$REPO_ROOT/lib/eed_common.sh' && log_ed_commands '1d' '$TEMP_LOG_FILE'"
+    [ "$status" -eq 0 ]
+
+    [ "$(wc -l < "$TEMP_LOG_FILE")" -eq 800 ]
+    run head -n 1 "$TEMP_LOG_FILE"
+    [ "$output" = "existing-0203" ]
+    run tail -n 1 "$TEMP_LOG_FILE"
+    [[ "$output" == *"| 1d" ]]
+    [ ! -e "$TEMP_LOG_FILE.tmp" ]
+}
+
+@test "logging: leaves under-limit content unchanged while appending" {
+    printf 'existing-1\nexisting-2\n' > "$TEMP_LOG_FILE"
+
+    run bash -c "source '$REPO_ROOT/lib/eed_common.sh' && log_ed_commands '1d' '$TEMP_LOG_FILE'"
+    [ "$status" -eq 0 ]
+
+    run head -n 2 "$TEMP_LOG_FILE"
+    [ "$output" = $'existing-1\nexisting-2' ]
+    [ "$(wc -l < "$TEMP_LOG_FILE")" -eq 3 ]
+    [ ! -e "$TEMP_LOG_FILE.tmp" ]
+}
+
+@test "logging: skips default log during testing" {
+    TEST_HOME="$TEMP_DIR/home"
+    mkdir -p "$TEST_HOME"
+
+    run env HOME="$TEST_HOME" EED_TESTING=1 bash -c "source '$REPO_ROOT/lib/eed_common.sh' && log_ed_commands '1d'"
+    [ "$status" -eq 0 ]
+    [ ! -e "$TEST_HOME/.eed_command_log.txt" ]
+}
+
+@test "logging: no-op command script tolerates missing log" {
+    run bash -c "source '$REPO_ROOT/lib/eed_common.sh' && log_ed_commands \$'w\\nq' '$TEMP_LOG_FILE'"
+    [ "$status" -eq 0 ]
+    [ ! -e "$TEMP_LOG_FILE" ]
+}
+
+@test "logging: shared rotation bounds the debug log" {
+    TEST_HOME="$TEMP_DIR/home"
+    DEBUG_LOG="$TEST_HOME/.eed/debug.log"
+    mkdir -p "$(dirname "$DEBUG_LOG")"
+    for i in $(seq 1 1001); do
+        printf 'existing-%04d\n' "$i"
+    done > "$DEBUG_LOG"
+
+    run env HOME="$TEST_HOME" bash -c "source '$REPO_ROOT/lib/eed_common.sh' && eed_debug_log INFO 'new message'"
+    [ "$status" -eq 0 ]
+
+    [ "$(wc -l < "$DEBUG_LOG")" -eq 800 ]
+    run tail -n 1 "$DEBUG_LOG"
+    [[ "$output" == *"new message" ]]
+    [ ! -e "$DEBUG_LOG.tmp" ]
+}
