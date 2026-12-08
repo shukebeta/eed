@@ -172,9 +172,17 @@ execute_git_mode() {
     # Auto-save work in progress if there are uncommitted changes
     auto_save_work_in_progress "$file_path"
 
-    # Store original content for rollback if needed
-    local original_content
-    original_content=$(cat "$file_path")
+    # Store the original file as a byte-preserving copy for rollback and comparison.
+    local original_file
+    if ! original_file=$(mktemp); then
+        echo "✗ Failed to create a temporary backup file." >&2
+        exit 1
+    fi
+    if ! cp -- "$file_path" "$original_file"; then
+        rm -f -- "$original_file"
+        echo "✗ Failed to create a temporary backup of the original file." >&2
+        exit 1
+    fi
 
     # Execute ed commands directly on the file
     if [ "$debug_mode" = true ]; then
@@ -184,15 +192,39 @@ execute_git_mode() {
     if ! printf '%s\n' "$ed_script" | ed -s "$file_path"; then
         echo "✗ Edit command failed" >&2
         echo "  Restoring original file content." >&2
-        echo "$original_content" > "$file_path"
+        if ! cp -- "$original_file" "$file_path"; then
+            rm -f -- "$original_file"
+            echo "✗ Failed to restore original file content." >&2
+            exit 1
+        fi
+        rm -f -- "$original_file"
         exit 1
     fi
 
-    # Check if any changes were made
-    if diff -q <(echo "$original_content") "$file_path" >/dev/null 2>&1; then
+    # GNU ed can append a newline when writing a non-empty file that originally
+    # had none. Treat that exact byte-only artifact as a no-op and restore the
+    # original bytes before comparing or committing.
+    if [ -s "$original_file" ] \
+        && ! tail -c 1 "$original_file" | cmp -s - <(printf '\n') \
+        && cmp -s <(cat "$original_file"; printf '\n') "$file_path"; then
+        if ! cp -- "$original_file" "$file_path"; then
+            rm -f -- "$original_file"
+            echo "✗ Failed to restore original file content." >&2
+            exit 1
+        fi
+        rm -f -- "$original_file"
         echo "No changes were made to the file content."
         exit 0
     fi
+
+    # Check if any changes were made, preserving all trailing-newline bytes.
+    if cmp -s "$original_file" "$file_path"; then
+        rm -f -- "$original_file"
+        echo "No changes were made to the file content."
+        exit 0
+    fi
+
+    rm -f -- "$original_file"
 
     # Get relative path from repo root (cross-platform compatible)
     local relative_path
