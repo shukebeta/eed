@@ -335,6 +335,40 @@ q"
     [[ "$output" == *"-line2"* ]]
 }
 
+@test "line number validation - last unterminated line is valid" {
+    # ed counts the final line even when the file has no trailing newline.
+    printf 'alpha\nbeta' > no_final_newline.txt
+
+    run "$SCRIPT_UNDER_TEST" no_final_newline.txt "2d
+w
+q"
+    [ "$status" -eq 0 ]
+    [[ "$output" =~ "Edits applied to a temporary preview" ]]
+
+    printf 'alpha\n' > expected_preview.txt
+    run cmp -s expected_preview.txt no_final_newline.txt.eed.preview
+    [ "$status" -eq 0 ]
+
+    printf 'alpha\nbeta' > expected_original.txt
+    run cmp -s expected_original.txt no_final_newline.txt
+    [ "$status" -eq 0 ]
+}
+
+@test "line number validation - reject second line on single unterminated line" {
+    # A single unterminated line is still only line 1.
+    printf 'x' > single_no_final_newline.txt
+
+    run "$SCRIPT_UNDER_TEST" single_no_final_newline.txt "2d
+q"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Line number error in command '2d'"* ]]
+    [[ "$output" == *"Line 2 does not exist (file has only 1 lines)"* ]]
+
+    printf 'x' > expected_original.txt
+    run cmp -s expected_original.txt single_no_final_newline.txt
+    [ "$status" -eq 0 ]
+}
+
 @test "line number validation - reject invalid operations on non-existent files" {
     # Test that we reject invalid operations without creating unnecessary files
     rm -f new_test_file.txt  # Ensure file doesn't exist

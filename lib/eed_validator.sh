@@ -324,6 +324,12 @@ validate_line_ranges() {
     # Get file line count (handle case where file doesn't exist yet)
     if [ -f "$file_path" ]; then
         max_lines=$(wc -l < "$file_path")
+        # wc counts newline characters, but ed also counts a final unterminated
+        # line when the file is non-empty.
+        if [ -s "$file_path" ] \
+            && ! tail -c 1 "$file_path" | cmp -s - <(printf '\n'); then
+            max_lines=$((max_lines + 1))
+        fi
         # Handle empty files: ed treats them as having 1 empty line
         [ "$max_lines" -eq 0 ] && max_lines=1
     else
