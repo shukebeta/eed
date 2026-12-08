@@ -4,6 +4,9 @@
 workflow from the location of the target file:
 
 - In a Git repository, it edits the file directly and creates a commit.
+- Before that edit, existing tracked changes are auto-saved in a separate
+  `eed-history: WIP auto-save before new edit` commit. This uses `git add -u`,
+  so untracked files are not included.
 - Outside a Git repository, it writes `<file>.eed.preview`, displays the diff,
   and prints commands for applying or discarding the preview.
 
