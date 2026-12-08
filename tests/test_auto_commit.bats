@@ -197,8 +197,8 @@ q"
     run git commit -m "Initial commit"
     [ "$status" -eq 0 ]
 
-    # Store original content
-    original_content=$(cat app.py)
+    # Store the original content as a byte-level git blob hash
+    original_blob=$(git hash-object app.py)
 
     # Test edit failure in git mode
     run "$SCRIPT_UNDER_TEST" app.py -m "This should fail" "1c
@@ -211,9 +211,10 @@ q"
     # Should show error message
     [[ "$output" == *"Edit command failed"* ]]
 
-    # File should be rolled back to original content
-    current_content=$(cat app.py)
-    [ "$original_content" = "$current_content" ]
+    # File should be rolled back byte-for-byte to the original content
+    run git hash-object app.py
+    [ "$status" -eq 0 ]
+    [ "$output" = "$original_blob" ]
 
     # No git changes should exist
     run git status --porcelain
@@ -225,6 +226,112 @@ q"
     run git log --oneline -1
     [ "$status" -eq 0 ]
     [[ "$output" == *"Initial commit"* ]]
+}
+
+@test "git repo - edit failure rollback preserves no trailing newline" {
+    # Initialize git repo
+    run git init .
+    [ "$status" -eq 0 ]
+    run git config user.email "test@example.com"
+    [ "$status" -eq 0 ]
+    run git config user.name "Test User"
+    [ "$status" -eq 0 ]
+
+    printf 'line1\nline2' > no_final_newline.txt
+    run git add .
+    [ "$status" -eq 0 ]
+    run git commit -m "Initial commit"
+    [ "$status" -eq 0 ]
+
+    original_blob=$(git hash-object no_final_newline.txt)
+
+    run "$SCRIPT_UNDER_TEST" no_final_newline.txt -m "This should fail" "1c
+replacement
+.
+1s/NOT_FOUND/replacement/
+w
+q"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Edit command failed"* ]]
+
+    run git hash-object no_final_newline.txt
+    [ "$status" -eq 0 ]
+    [ "$output" = "$original_blob" ]
+
+    run git status --porcelain
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+}
+
+@test "git repo - edit failure rollback preserves trailing blank lines" {
+    # Initialize git repo
+    run git init .
+    [ "$status" -eq 0 ]
+    run git config user.email "test@example.com"
+    [ "$status" -eq 0 ]
+    run git config user.name "Test User"
+    [ "$status" -eq 0 ]
+
+    printf 'line1\nline2\n\n\n' > trailing_blank_lines.txt
+    run git add .
+    [ "$status" -eq 0 ]
+    run git commit -m "Initial commit"
+    [ "$status" -eq 0 ]
+
+    original_blob=$(git hash-object trailing_blank_lines.txt)
+
+    run "$SCRIPT_UNDER_TEST" trailing_blank_lines.txt -m "This should fail" "1c
+replacement
+.
+1s/NOT_FOUND/replacement/
+w
+q"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Edit command failed"* ]]
+
+    run git hash-object trailing_blank_lines.txt
+    [ "$status" -eq 0 ]
+    [ "$output" = "$original_blob" ]
+
+    run git status --porcelain
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+}
+
+@test "git repo - no-op preserves no trailing newline in auto-commit mode" {
+    # Initialize git repo
+    run git init .
+    [ "$status" -eq 0 ]
+    run git config user.email "test@example.com"
+    [ "$status" -eq 0 ]
+    run git config user.name "Test User"
+    [ "$status" -eq 0 ]
+
+    printf 'line1\nline2' > no_final_newline.txt
+    run git add .
+    [ "$status" -eq 0 ]
+    run git commit -m "Initial commit"
+    [ "$status" -eq 0 ]
+
+    original_commit=$(git rev-parse HEAD)
+    original_blob=$(git hash-object no_final_newline.txt)
+
+    run "$SCRIPT_UNDER_TEST" no_final_newline.txt -m "No actual changes" "w
+q"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"No changes were made to the file content"* ]]
+
+    run git hash-object no_final_newline.txt
+    [ "$status" -eq 0 ]
+    [ "$output" = "$original_blob" ]
+
+    run git status --porcelain
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+
+    run git rev-parse HEAD
+    [ "$status" -eq 0 ]
+    [ "$output" = "$original_commit" ]
 }
 
 @test "git repo - empty diff handling in auto-commit mode" {
