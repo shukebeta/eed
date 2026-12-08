@@ -17,6 +17,31 @@ EED_LOG_FILE="$HOME/.eed_command_log.txt"
 EED_DEBUG_LOG_DIR="$HOME/.eed"
 EED_DEBUG_LOG_FILE="$EED_DEBUG_LOG_DIR/debug.log"
 
+# Keep a log file bounded while retaining its newest entries.
+eed_rotate_log() {
+    local log_file="${1:-}"
+    local line_count
+    local temp_file
+
+    if [ -z "$log_file" ] || [ ! -f "$log_file" ]; then
+        return 0
+    fi
+
+    line_count=$(wc -l < "$log_file" 2>/dev/null || echo "0")
+    if [ "$line_count" -gt 1000 ]; then
+        temp_file="$log_file.tmp"
+        if tail -n 800 "$log_file" > "$temp_file" 2>/dev/null; then
+            if ! mv "$temp_file" "$log_file" 2>/dev/null; then
+                rm -f "$temp_file" 2>/dev/null || true
+            fi
+        else
+            rm -f "$temp_file" 2>/dev/null || true
+        fi
+    fi
+
+    return 0
+}
+
 # Debug logging function - always logs to file, optionally shows to user
 # Usage: eed_debug_log "level" "message" [show_to_user]
 eed_debug_log() {
@@ -38,14 +63,7 @@ eed_debug_log() {
 
     # Always log to file (append mode) - use printf for safe handling of special characters
     if printf '[%s] [%s] %s\n' "$timestamp" "$level" "$safe_message" >> "$EED_DEBUG_LOG_FILE" 2>/dev/null; then
-        # Keep log file size reasonable (last 1000 lines)
-        if [ -f "$EED_DEBUG_LOG_FILE" ]; then
-            local line_count=$(wc -l < "$EED_DEBUG_LOG_FILE" 2>/dev/null || echo "0")
-            if [ "$line_count" -gt 1000 ]; then
-                tail -n 800 "$EED_DEBUG_LOG_FILE" > "$EED_DEBUG_LOG_FILE.tmp" 2>/dev/null && \
-                mv "$EED_DEBUG_LOG_FILE.tmp" "$EED_DEBUG_LOG_FILE" 2>/dev/null
-            fi
-        fi
+        eed_rotate_log "$EED_DEBUG_LOG_FILE"
     fi
 
     # Optionally show to user (for debug mode or important warnings)
@@ -159,6 +177,8 @@ log_ed_commands() {
             echo "$timestamp | $line" >> "$log_file"
         fi
     done <<< "$script_content"
+
+    eed_rotate_log "$log_file"
 }
 # Unified error reporting function
 # Usage: error_exit "message" [exit_code] [show_usage_or_custom_message]
